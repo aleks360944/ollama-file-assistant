@@ -15,7 +15,7 @@ def make_write_prompt(task: str):
     return FILE_CONTEXT2.format(
         task=task
     )
-   
+
 def write_in_file(path: str | Path, content: str) -> None:
     with Path(path).expanduser().open("w", encoding="utf-8") as file:
         file.write(content)

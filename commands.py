@@ -1,5 +1,5 @@
 from config import EMOJI_MAP, PROJECT_ROOT
-from llm import generate_file_data 
+from llm import generate_file_data
 from file_utils import make_file_prompt, make_write_prompt, write_in_file
 from pathlib import Path
 import seedir as sd
@@ -19,9 +19,9 @@ def write_file_command():
     path = input("Path: ")
 
     task = input("Task: ")
-            
+
     prompt = make_write_prompt(task)
-            
+
     target = Path(path).expanduser()
     if target.exists():
         answer = input(f"Файл {target} уже существует и будет перезаписан. Продолжить? [y/N]: ").strip().lower()

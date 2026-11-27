@@ -18,7 +18,7 @@ def main():
 
         elif user_message in COMMANDS:
             COMMANDS[user_message]()
-            
+
         else:
             ask_model(user_message)
 

@@ -30,7 +30,7 @@ def ask_model(user_message: str):
 
     chat_history.append({"role": "assistant", "content": full_ai_response})
     del chat_history[1:-MAX_HISTORY_MESSAGES]
-    
+
     return full_ai_response
 
 def generate_file_data(prompt: str, *, show_output: bool = True) -> str:
@@ -49,5 +49,5 @@ def generate_file_data(prompt: str, *, show_output: bool = True) -> str:
             print()
     except (ollama.ResponseError, ConnectionError, OSError) as exc:
         raise RuntimeError(f"Не удалось получить ответ от Ollama: {exc}. Проверьте запуск Ollama и наличие модели {MODEL}.") from exc
-    
+
     return full_ai_response
