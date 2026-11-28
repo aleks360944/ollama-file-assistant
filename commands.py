@@ -1,76 +1,101 @@
-from config import EMOJI_MAP, PROJECT_ROOT
-from llm import generate_file_data
-from file_utils import make_file_prompt, make_write_prompt, write_in_file
 from pathlib import Path
+
 import seedir as sd
 
-def read_file_command():
-    path = input("Path: ")
+from config import AVAILABLE_MODELS, EMOJI_MAP, PROJECT_ROOT
 
-    task = input("Task: ")
+WORKING_DIRECTORY = Path.cwd().resolve()
 
-    try:
-        prompt = make_file_prompt(path, task)
-        generate_file_data(prompt)
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f"[Ошибка]: Не удалось прочитать файл или получить ответ: {exc}")
 
-def write_file_command():
-    path = input("Path: ")
-
-    task = input("Task: ")
-
-    prompt = make_write_prompt(task)
-
-    target = Path(path).expanduser()
-    if target.exists():
-        answer = input(f"Файл {target} уже существует и будет перезаписан. Продолжить? [y/N]: ").strip().lower()
-        if answer not in {"y", "yes", "д", "да"}:
-            print("Запись отменена.")
-            return
-
-    try:
-        content = generate_file_data(prompt, show_output=False)
-        write_in_file(target, content)
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f"[Ошибка]: Не удалось создать файл: {exc}")
+def change_directory(argument: str = "") -> None:
+    global WORKING_DIRECTORY
+    raw_path = argument.strip().strip('"').strip("'")
+    if not raw_path:
+        print(f"Текущая рабочая папка: {WORKING_DIRECTORY}")
         return
-    print(f"[Система]: Файл успешно записан по пути {target}")
+    target = Path(raw_path).expanduser()
+    if not target.is_absolute():
+        target = WORKING_DIRECTORY / target
+    try:
+        target = target.resolve(strict=True)
+    except OSError as exc:
+        print(f"[Ошибка]: Не удалось открыть папку: {exc}")
+        return
+    if not target.is_dir():
+        print("[Ошибка]: Указанный путь не является папкой.")
+        return
+    WORKING_DIRECTORY = target
+    print(f"Рабочая папка: {WORKING_DIRECTORY}")
+
 
 def working_directory():
-    print(Path.cwd())
+    print(WORKING_DIRECTORY)
+
 
 def file_list():
-    for item in Path('.').iterdir():
-        if item.is_dir():
-            icon = '📁'
-        elif item.is_file():
+    try:
+        for item in sorted(WORKING_DIRECTORY.iterdir(), key=lambda path: (not path.is_dir(), path.name.lower())):
+            icon = "📁" if item.is_dir() else EMOJI_MAP.get(item.suffix.lower(), "📄")
+            print(f"{icon} {item.name}")
+    except OSError as exc:
+        print(f"[Ошибка]: Не удалось прочитать папку: {exc}")
 
-            icon = EMOJI_MAP.get(item.suffix.lower(), '📄')
-        else:
-            icon = '⚙️'
-
-        print(f"{icon} {item.name}")
 
 def draw_tree():
-    sd.seedir(PROJECT_ROOT, exclude_folders=['__pycache__', '.git', '.venv', 'venv'])
+    sd.seedir(PROJECT_ROOT, exclude_folders=["__pycache__", ".git", ".venv", "venv"])
+
 
 def help_command():
-    print("""/readfile - Читать файл
-/writeinfile - Записать в файл
-/pwd - Посмотреть рабочую папку
-/listdir - Посмотреть список файлов
-/tree - Посмотреть древо файлов
-/help - Список команд
+    print("""Команды:
+/cd [путь] - Выбрать рабочую папку (путь можно заключить в кавычки)
+/pwd - Показать рабочую папку
+/listdir - Показать её содержимое
+/tree - Показать дерево файлов проекта
+/model [имя] - Показать или выбрать модель Ollama
+/help - Показать эту справку
 /q - Выйти
+
+Чтобы попросить ассистента прочитать или изменить файл, напишите обычный запрос.
 """)
 
 
+def select_model(argument: str = "") -> None:
+    from llm import set_model
+
+    if not argument:
+        current = set_model()
+        print("Доступные модели:")
+        for model, description in AVAILABLE_MODELS.items():
+            marker = " (выбрана)" if model == current else ""
+            print(f"- {model} — {description}{marker}")
+        print("Использование: /model qwen2.5-coder:7b")
+        return
+
+    model = argument.strip().lower()
+    if model == "qwen2.5-coder:7":
+        model = "qwen2.5-coder:7b"
+    if model not in AVAILABLE_MODELS:
+        print(f"Неизвестная модель: {model}. Выполните /model, чтобы увидеть список.")
+        return
+    set_model(model)
+    print(f"Выбрана модель: {model}. Если она ещё не загружена, выполните: ollama pull {model}")
+
+
+def resolve_file_reference(reference: str) -> Path:
+    """Resolve an LLM-selected file and reject paths outside the working directory."""
+    candidate = Path(reference).expanduser()
+    if not candidate.is_absolute():
+        candidate = WORKING_DIRECTORY / candidate
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_file() or not resolved.is_relative_to(WORKING_DIRECTORY):
+        raise ValueError("Разрешены только файлы внутри выбранной рабочей папки.")
+    return resolved
+
+
 COMMANDS = {
-    "/readfile": read_file_command,
-    "/writeinfile": write_file_command,
     "/help": help_command,
+    "/model": select_model,
     "/pwd": working_directory,
     "/listdir": file_list,
-    "/tree": draw_tree
+    "/tree": draw_tree,
 }

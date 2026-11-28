@@ -1,6 +1,10 @@
 from pathlib import Path
 
 MODEL = "qwen3:8b"
+AVAILABLE_MODELS = {
+    "qwen3:8b": "Qwen3 8B (текущая)",
+    "qwen2.5-coder:7b": "Qwen2.5 Coder 7B",
+}
 MAX_HISTORY_MESSAGES = 20
 
 SYSTEM_PROMPT = """
