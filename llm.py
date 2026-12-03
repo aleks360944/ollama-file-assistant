@@ -1,12 +1,17 @@
 import json
+import os
 import re
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 import ollama
 from ddgs import DDGS
 
 import commands
 from config import (
+    CLOUD_MODELS,
+    FREE_CLOUD_MODELS,
     MAX_HISTORY_MESSAGES,
     MAX_TOOL_ROUNDS,
     MODEL as DEFAULT_MODEL,
@@ -72,8 +77,58 @@ def _parse_tool_call(text: str):
 
 def _ask_once(messages) -> str:
     """Get a complete response; buffering lets us parse tool calls safely."""
+    if current_model in FREE_CLOUD_MODELS:
+        api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError(
+                "Для openrouter/free задайте переменную окружения OPENROUTER_API_KEY. "
+                "Ключ можно создать в панели OpenRouter; не отправляйте его в чат."
+            )
+
+        payload = json.dumps({
+            "model": current_model,
+            "messages": messages,
+            "stream": False,
+        }).encode("utf-8")
+        request = Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=120) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            details = exc.read().decode("utf-8", errors="replace")
+            raise ConnectionError(f"OpenRouter API вернул HTTP {exc.code}: {details}") from exc
+        except URLError as exc:
+            raise ConnectionError(f"Не удалось подключиться к OpenRouter: {exc.reason}") from exc
+
+        try:
+            return result["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as exc:
+            raise KeyError("OpenRouter вернул ответ в неожиданном формате.") from exc
+
     response = ollama.chat(model=current_model, messages=messages, stream=False)
     return response["message"]["content"]
+
+
+def _format_model_error(exc: Exception) -> str:
+    """Explain cloud credit errors separately from local Ollama failures."""
+    if current_model in FREE_CLOUD_MODELS:
+        return f"Ошибка OpenRouter: {exc}"
+    if current_model in CLOUD_MODELS and getattr(exc, "status_code", None) == 402:
+        return (
+            f"Облачная модель {current_model} отклонила запрос (HTTP 402): для неё нет "
+            "доступных кредитов или требуется доступ по плану Ollama. Это не ошибка "
+            "интернета. Если не хотите подключать платный доступ, вернитесь к локальной "
+            "модели командой /model qwen3:8b. Подробнее: https://ollama.com/plans"
+        )
+    return f"{exc}. Проверь Ollama, модель {current_model} и интернет для поиска."
 
 
 def _file_prompt(user_message: str, file_list: str) -> str:
@@ -254,10 +309,10 @@ def ask_model(user_message: str):
         del chat_history[1:-MAX_HISTORY_MESSAGES]
         print("AI: " + response)
         return response
-    except (ollama.ResponseError, ConnectionError, OSError, KeyError) as exc:
+    except (ollama.ResponseError, ConnectionError, OSError, KeyError, RuntimeError) as exc:
         # Remove the unfinished turn so a failed call does not corrupt context.
         del chat_history[1:]
-        print(f"[Ошибка]: {exc}. Проверь Ollama, модель {current_model} и интернет для поиска.")
+        print(f"[Ошибка]: {_format_model_error(exc)}")
         return ""
 
 
@@ -271,12 +326,12 @@ def _looks_like_file_request(message: str) -> bool:
 
 def generate_file_data(prompt: str, *, show_output: bool = True) -> str:
     try:
-        response = ollama.chat(
-            model=current_model,
-            messages=[{"role": "user", "content": prompt}],
-            stream=False,
-        )["message"]["content"]
-    except (ollama.ResponseError, ConnectionError, OSError, KeyError) as exc:
+        response = _ask_once([{"role": "user", "content": prompt}])
+    except (ollama.ResponseError, ConnectionError, OSError, KeyError, RuntimeError) as exc:
+        if current_model in FREE_CLOUD_MODELS:
+            raise RuntimeError(f"Не удалось получить ответ от OpenRouter: {exc}") from exc
+        if current_model in CLOUD_MODELS and getattr(exc, "status_code", None) == 402:
+            raise RuntimeError(_format_model_error(exc)) from exc
         raise RuntimeError(
             f"Не удалось получить ответ от Ollama: {exc}. Проверьте запуск Ollama и наличие модели {current_model}."
         ) from exc

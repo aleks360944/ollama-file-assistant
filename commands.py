@@ -2,7 +2,7 @@ from pathlib import Path
 
 import seedir as sd
 
-from config import AVAILABLE_MODELS, EMOJI_MAP, PROJECT_ROOT
+from config import AVAILABLE_MODELS, CLOUD_MODELS, EMOJI_MAP, FREE_CLOUD_MODELS, LOCAL_MODELS, PROJECT_ROOT
 
 WORKING_DIRECTORY = Path.cwd().resolve()
 
@@ -51,7 +51,7 @@ def help_command():
 /pwd - Показать рабочую папку
 /listdir - Показать её содержимое
 /tree - Показать дерево файлов проекта
-/model [имя] - Показать или выбрать модель Ollama
+/model [имя] - Показать или выбрать локальную или облачную модель
 /help - Показать эту справку
 /q - Выйти
 
@@ -64,11 +64,19 @@ def select_model(argument: str = "") -> None:
 
     if not argument:
         current = set_model()
-        print("Доступные модели:")
-        for model, description in AVAILABLE_MODELS.items():
+        print("Локальные модели:")
+        for model, description in LOCAL_MODELS.items():
             marker = " (выбрана)" if model == current else ""
             print(f"- {model} — {description}{marker}")
-        print("Использование: /model qwen2.5-coder:7b")
+        print("\nБесплатный облачный вариант (нужен API-ключ OpenRouter):")
+        for model, description in FREE_CLOUD_MODELS.items():
+            marker = " (выбрана)" if model == current else ""
+            print(f"- {model} — {description}{marker}")
+        print("\nOllama Cloud (запросы уходят в облако, могут требоваться кредиты):")
+        for model, description in CLOUD_MODELS.items():
+            marker = " (выбрана)" if model == current else ""
+            print(f"- {model} — {description}{marker}")
+        print("\nИспользование: /model openrouter/free")
         return
 
     model = argument.strip().lower()
@@ -78,7 +86,15 @@ def select_model(argument: str = "") -> None:
         print(f"Неизвестная модель: {model}. Выполните /model, чтобы увидеть список.")
         return
     set_model(model)
-    print(f"Выбрана модель: {model}. Если она ещё не загружена, выполните: ollama pull {model}")
+    if model in FREE_CLOUD_MODELS:
+        print(f"Выбрана бесплатная облачная модель: {model}.")
+        print("Создайте API-ключ OpenRouter и задайте переменную OPENROUTER_API_KEY перед запуском приложения.")
+        print("Запросы отправляются OpenRouter и выбранному им поставщику модели; действуют лимиты бесплатного доступа.")
+    elif model in CLOUD_MODELS:
+        print(f"Выбрана облачная модель: {model}. Войдите в Ollama командой `ollama signin`.")
+        print("Текст сообщений и переданные модели файлы уйдут в облако Ollama; могут требоваться кредиты или план.")
+    else:
+        print(f"Выбрана модель: {model}. Если она ещё не загружена, выполните: ollama pull {model}")
 
 
 def resolve_file_reference(reference: str) -> Path:

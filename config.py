@@ -1,10 +1,19 @@
 from pathlib import Path
 
 MODEL = "qwen3:8b"
-AVAILABLE_MODELS = {
+LOCAL_MODELS = {
     "qwen3:8b": "Qwen3 8B (текущая)",
     "qwen2.5-coder:7b": "Qwen2.5 Coder 7B",
 }
+CLOUD_MODELS = {
+    "gemma4:cloud": "Gemma 4 (облако)",
+    "deepseek-v4.1-flash:cloud": "DeepSeek V4.1 Flash (облако)",
+    "glm-5.3-flash:cloud": "GLM 5.3 Flash (облако)",
+}
+FREE_CLOUD_MODELS = {
+    "openrouter/free": "OpenRouter Free (облако, бесплатный маршрутизатор)",
+}
+AVAILABLE_MODELS = {**LOCAL_MODELS, **FREE_CLOUD_MODELS, **CLOUD_MODELS}
 MAX_HISTORY_MESSAGES = 20
 
 SYSTEM_PROMPT = """
